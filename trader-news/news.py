@@ -192,7 +192,8 @@ class Fetcher(object):
 
 
 def yahoo_symbol(ticker):
-    return ticker.upper().replace(".", "-")
+    ticker = ticker.upper()
+    return ticker if ticker.endswith((".NS", ".BO")) else ticker.replace(".", "-")
 
 
 def cik_map(fetcher, state):

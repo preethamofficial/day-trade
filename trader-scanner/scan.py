@@ -268,7 +268,11 @@ def yahoo_get(path):
 
 
 def to_yahoo(sym):
-    return sym.upper().replace(".", "-")
+    sym = sym.upper()
+    # NSE/BSE suffixes keep their dot (RELIANCE.NS); US class shares use a dash (BRK-B)
+    if sym.endswith((".NS", ".BO")):
+        return sym
+    return sym.replace(".", "-")
 
 
 def spark_path(symbols, rng, interval):

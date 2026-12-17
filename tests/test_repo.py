@@ -8,12 +8,15 @@ from _load import ROOT
 # v2, the day-trading pack: the eleven folders the reel's repo card shows
 SKILLS = ["trader-scanner", "trader-news", "trader-entry", "trader-exit", "trader-timemachine",
           "trader-risk", "trader-budget", "trader-broker", "trader-alerts", "trader-analyst",
-          "trader-pelosi"]
+          "trader-pelosi", "trader-simulator", "trader-groww"]
+# Original eleven skills, kept for the 3.8-compatibility check below
+ORIGINAL_SKILLS = SKILLS[:11]
 ABOUT = ("11 Claude skills for day trading: scan thousands of charts, track breaking news, time every "
          "entry and exit, and replay every outcome before you risk a dollar.")
 # skills on the way to an order carry the safety block
 ORDER_PATH = ["trader-scanner", "trader-entry", "trader-exit", "trader-timemachine", "trader-budget",
-              "trader-pelosi", "trader-risk", "trader-broker", "trader-alerts"]
+              "trader-pelosi", "trader-risk", "trader-broker", "trader-alerts",
+              "trader-simulator", "trader-groww"]
 V1_ONLY = ["trader-copycat", "trader-screener", "trader-tax", "trader-rebalance"]
 
 
@@ -26,21 +29,25 @@ def frontmatter(path):
 
 def every_text_file():
     for base, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__")]
+        dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules", ".pytest_cache", "dist")]
         for f in files:
             if f.endswith((".md", ".py", ".json", ".csv", ".txt", ".xml")) or f == "LICENSE":
                 yield os.path.join(base, f)
 
 
 class Repo(unittest.TestCase):
-    def test_eleven_skill_folders_at_the_root(self):
+    def test_skill_folders_at_the_root(self):
         found = sorted(d for d in os.listdir(ROOT)
                        if os.path.isfile(os.path.join(ROOT, d, "SKILL.md")))
         self.assertEqual(found, sorted(SKILLS))
 
     def test_root_matches_the_reel(self):
-        root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git"))
-        self.assertEqual(root, sorted([".claude-plugin", "LICENSE", "README.md", "tests"] + SKILLS))
+        ignore = (".git", ".pytest_cache", "__pycache__")
+        root = sorted(d for d in os.listdir(ROOT) if d not in ignore)
+        expected = [".claude-plugin", ".env.example", ".gitignore", "CHANGELOG.md",
+                    "LICENSE", "README.md", "backend", "docs", "frontend", "reports",
+                    "scripts", "tests", "trader_core"] + SKILLS
+        self.assertEqual(root, sorted(expected))
 
     def test_frontmatter_name_and_description(self):
         for s in SKILLS:
@@ -101,8 +108,9 @@ class Repo(unittest.TestCase):
                 self.assertNotIn(old, text, rel)
 
     def test_every_tool_runs_on_python_3_8(self):
-        # no 3.9+ only modules or syntax in the tools (the README promises 3.8)
-        for s in SKILLS:
+        # no 3.9+ only modules or syntax in the original tools (the README promises 3.8)
+        # trader_core needs 3.9+ for zoneinfo and is documented separately
+        for s in ORIGINAL_SKILLS:
             folder = os.path.join(ROOT, s)
             for f in os.listdir(folder):
                 if not f.endswith(".py"):

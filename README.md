@@ -57,7 +57,9 @@ The tools need Python 3.8 or newer. Nothing to pip install. The SEC tools
 email in `trader/config.json` (`"sec_user_agent": "Your Name you@example.com"`)
 or in the `SEC_USER_AGENT` environment variable.
 
-## The eleven
+## The skills
+
+The original eleven day-trading skills, plus two new ones for local paper testing and India (Groww):
 
 | command | job | what it does |
 | --- | --- | --- |
@@ -72,6 +74,34 @@ or in the `SEC_USER_AGENT` environment variable.
 | `/trader-alerts` | Price Alerts | Rings when a price, a stop or the opening bell hits. |
 | `/trader-analyst` | Earnings Analyst | Reads earnings reports and sums up what changed. |
 | `/trader-pelosi` | Pelosi Tracker | Reads Congress's stock-trade disclosures the minute they are filed. |
+| `/trader-simulator` | Local Paper Simulator | Runs a deterministic breakout strategy on candles with virtual cash, fees, slippage and daily limits. Writes JSON, CSV and a readable daily report. No broker, no network. |
+| `/trader-groww` | Groww Connector | Reads Groww account data read-only and builds a Stage 2 order preview. Live orders are disabled by design. |
+
+### India and Version 3 plan
+
+The India tools use the NSE profile (Asia/Kolkata, 09:15 to 15:30 IST, rupees,
+symbols keep the dot such as `RELIANCE.NS`). The shared code lives in `trader_core`
+and needs Python 3.9 or newer (the original eleven skills still run on Python 3.8).
+
+```bash
+python -m trader_core.india quote RELIANCE.NS ^NSEI
+python -m trader_core.india daily --symbols RELIANCE.NS,^NSEI
+python -m trader_core.india orb --symbols RELIANCE.NS --at 09:45
+python trader-simulator/sim.py run --candles tests/fixtures/trader-simulator/india-sample.json --market india --starting-cash 10000
+python trader-groww/groww_cli.py status
+python trader-groww/groww_cli.py preview --symbol RELIANCE --price 100 --quantity 4 --stop 80
+python -m trader_core.india_v3 validate-plan --plan trader-budget/config.india.v3.example.json
+```
+
+`trader-budget/config.india.example.json` is the Version 2 India example and stays
+unchanged. `trader-budget/config.india.v3.example.json` is the Version 3 plan:
+INR 5,000 maximum capital, 10 slots, INR 500 per slot including brokerage and taxes,
+a 20 percent per-position stop-loss, a INR 1,000 daily portfolio loss limit, and a
+kill switch that blocks new entries below INR 4,000 equity. NSE cash equities only
+through Groww. No leverage, no F&O, no short selling, no forced trades. Real-money
+automation needs explicit one-session authorization, and live order placement stays
+disabled until the compliance review in `docs/INDIA_ALGO_COMPLIANCE_CHECK.md` passes.
+See `docs/INDIA_TRADING_PLAN_V3.md`.
 
 ## How to use it
 
@@ -152,6 +182,28 @@ for the 60 days to October 19 2026, the 10:15 AM opening-range scan, Yahoo's
 TSLA headlines that morning, the House Clerk's 2026 index, real PTR text and
 real XBRL facts. They reproduce every number in the example above.
 
+## Web platform
+
+This repository also includes a FastAPI and React web platform for paper trading.
+It keeps the Version 3 risk rules and adds broker adapters, AI stock discovery,
+paper execution, approval and bounded automation modes, reports and audit.
+
+Run the backend:
+
+```
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Build the frontend:
+
+```
+cd frontend
+npm install
+npm run build
+```
+
+Live order submission stays disabled.
+
 ## Fine print
 
 **Not financial advice.** This is software that reads public data and does
@@ -210,6 +262,12 @@ trader-broker/      SKILL.md, ticket.py, claude_desktop_config.example.json
 trader-alerts/      SKILL.md, alerts.py, alerts.example.json
 trader-analyst/     SKILL.md, facts.py, metrics.example.json
 trader-pelosi/      SKILL.md, ptr.py
+trader-simulator/   SKILL.md, sim.py
+trader-groww/       SKILL.md, groww_cli.py
+trader_core/        shared modules (markets, config, simulator, groww, india, charges, india_v3, workflow)
+docs/               guides, audits and safety notes
+reports/            test report
+scripts/            smoke check and fixture builder
 tests/              unittest suite + offline fixtures
 ```
 

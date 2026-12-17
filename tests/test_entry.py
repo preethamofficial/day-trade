@@ -349,8 +349,11 @@ class Network(unittest.TestCase):
         self.assertIn("query1", self.calls[1])
 
     def test_still_busy_is_one_plain_error(self):
+        from unittest import mock
         self.answers(429, 429, 429, 429)
-        code, out, err = run(["check", "TSLA", "--now", "2026-10-19 10:15"])
+        # Pin the real clock to the fixture date so the 60-day range check is stable
+        with mock.patch.object(entry, "utc_now", return_value=datetime.datetime(2026, 10, 19, 14, 15)):
+            code, out, err = run(["check", "TSLA", "--now", "2026-10-19 10:15"])
         self.assertEqual(code, 1)
         self.assertIn("HTTP 429", err)
         self.assertNotIn("Traceback", err)

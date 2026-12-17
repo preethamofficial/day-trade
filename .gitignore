@@ -1,0 +1,30 @@
+# Secrets and local broker configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.claude/settings.local.json
+
+# Runtime workspace data (scans, plans, orders, logs, reports)
+trader/
+reports/*.log
+*.tmp
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Web application runtime data and frontend build output
+backend/data/
+data/
+frontend/node_modules/
+frontend/dist/
