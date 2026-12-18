@@ -100,7 +100,7 @@ def discover_opportunities(provider, config: Dict[str, Any], state: Dict[str, An
         global_blocks.append("MARKET_CLOSED")
     start_min = _minutes(config["trading_start"])
     cutoff_min = _minutes(config["no_new_entries_after"])
-    if now_min < start_min or now_min > cutoff_min:
+    if not config.get("simulation_mode") and (now_min < start_min or now_min > cutoff_min):
         global_blocks.append("OUTSIDE_ENTRY_WINDOW")
     if emergency_stop:
         global_blocks.append("EMERGENCY_STOP")

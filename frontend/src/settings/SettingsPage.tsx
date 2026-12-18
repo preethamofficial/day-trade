@@ -37,6 +37,7 @@ export function SettingsPage({ onNotify, user, onUserUpdated }: { onNotify: Page
 
   const [mode, setMode] = useState("analysis");
   const [selectedBroker, setSelectedBroker] = useState<string | null>(null);
+  const [simulationMode, setSimulationMode] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [configAudit, setConfigAudit] = useState<ConfigAuditItem[]>([]);
@@ -54,6 +55,7 @@ export function SettingsPage({ onNotify, user, onUserUpdated }: { onNotify: Page
       setData(cfg);
       setMode(cfg.mode);
       setSelectedBroker(cfg.selected_broker);
+      setSimulationMode(Boolean(cfg.config.simulation_mode));
       const next: Record<string, string> = {};
       for (const field of NUMERIC_FIELDS) {
         next[field.key] = fmtNumberInput((cfg.config as unknown as Record<string, unknown>)[field.key] as string | number | null | undefined);
@@ -110,7 +112,7 @@ export function SettingsPage({ onNotify, user, onUserUpdated }: { onNotify: Page
   async function saveConfig(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
-    const body: Record<string, unknown> = { mode, selected_broker: selectedBroker };
+    const body: Record<string, unknown> = { mode, selected_broker: selectedBroker, simulation_mode: simulationMode };
     for (const field of NUMERIC_FIELDS) {
       body[field.key] = toNumber(values[field.key]);
     }
@@ -191,7 +193,11 @@ export function SettingsPage({ onNotify, user, onUserUpdated }: { onNotify: Page
                 <option value="angel_one">Angel One</option>
               </select>
             </FormField>
-            <p className="small muted">Switching away from Bounded Automation revokes active sessions. Changing the broker revokes sessions too.</p>
+            <label className="row" style={{ gap: 8, alignItems: "center" }}>
+              <input type="checkbox" checked={simulationMode} onChange={(e) => setSimulationMode(e.target.checked)} />
+              <span>Practice simulator market data (paper testing only, not live prices)</span>
+            </label>
+            <p className="small muted">Switching away from Bounded Automation revokes active sessions. Changing the broker or the simulator switch revokes sessions too.</p>
           </div>
         </Card>
       </div>

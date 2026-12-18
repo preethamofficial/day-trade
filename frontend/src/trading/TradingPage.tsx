@@ -170,10 +170,17 @@ export function TradingPage({ onNotify, onNavigate }: PageProps) {
           it from the top bar with the typed word RESET.
         </Notice>
       ) : null}
-      {!engine.broker_connected ? (
+      {engine.simulation_mode ? (
+        <Notice tone="info">
+          <strong>Practice simulator mode is on.</strong> Market data and prices are simulated, not live NSE data. While a
+          session is active, the server runs an automation tick about every 15 seconds. You can also run a tick now.
+        </Notice>
+      ) : null}
+      {!engine.broker_connected && !engine.simulation_mode ? (
         <Notice tone="warn">
-          <strong>No broker connected.</strong> Market data is unavailable.{" "}
-          <button type="button" className="link-btn" onClick={() => onNavigate("brokers")}>Connect a broker</button>
+          <strong>No broker connected.</strong> Market data is unavailable. Connect a broker, or turn on the practice
+          simulator in{" "}
+          <button type="button" className="link-btn" onClick={() => onNavigate("planner")}>Plan and test</button>.
         </Notice>
       ) : null}
 
@@ -269,8 +276,9 @@ export function TradingPage({ onNotify, onNavigate }: PageProps) {
               </Button>
             </div>
             <p className="small muted">
-              A tick monitors open positions, then scans for entries, only inside an active session. Active sessions are
-              revoked on app restart, mode change, broker change, expiry or emergency stop. Paper orders only.
+              A tick monitors open positions, then scans for entries, only inside an active session. The server also ticks
+              active sessions automatically about every 15 seconds. Active sessions are revoked on app restart, mode
+              change, broker change, simulator change, expiry or emergency stop. Paper orders only.
             </p>
           </div>
         </Card>

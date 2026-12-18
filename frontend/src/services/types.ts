@@ -43,6 +43,7 @@ export interface Config {
   allow_options: boolean;
   allow_margin: boolean;
   forced_trades: boolean;
+  simulation_mode: boolean;
   kill_switch_equity_inr: number;
 }
 
@@ -331,8 +332,64 @@ export interface EngineStatus {
   session_required_for_automation: boolean;
   broker_connected: boolean;
   data_source: string;
+  simulation_mode?: boolean;
   market: Record<string, unknown>;
   selected_broker: string | null;
+}
+
+export interface PlanScenario {
+  key: string;
+  label: string;
+  trades_won: number;
+  trades_lost: number;
+  net_pnl_inr: number;
+  estimated_charges_inr: number;
+  return_on_capital_pct: number;
+  ending_equity_inr: number;
+}
+
+export interface PlanEstimate {
+  inputs: {
+    capital_inr: number;
+    trades_per_day: number;
+    per_trade_inr: number;
+    stop_loss_pct: number;
+    take_profit_pct: number;
+    win_rate_pct: number;
+    slippage_bps: number;
+    daily_loss_limit_inr: number;
+    max_per_slot_inr: number;
+    max_trades_per_day: number;
+  };
+  per_trade: {
+    budget_inr: number;
+    invest_value_inr: number;
+    estimated_buy_charges_inr: number;
+    estimated_charges_if_target_inr: number;
+    estimated_charges_if_stop_inr: number;
+    target_value_inr: number;
+    stop_value_inr: number;
+    gross_profit_if_target_inr: number;
+    net_profit_if_target_inr: number;
+    net_loss_if_stop_inr: number;
+    reward_risk_after_charges: number;
+    max_loss_pct_of_capital: number;
+  };
+  totals: {
+    trades: number;
+    total_trade_value_inr: number;
+    total_outlay_inr: number;
+    capital_covers_one_batch: boolean;
+    estimated_charges_best_inr: number;
+    estimated_charges_worst_inr: number;
+    best_case_profit_inr: number;
+    expected_profit_inr: number;
+    max_loss_if_all_stops_inr: number;
+    max_loss_allowed_today_inr: number;
+    kill_switch_equity_floor_inr: number;
+  };
+  scenarios: PlanScenario[];
+  notes: string[];
 }
 
 export interface Activity {

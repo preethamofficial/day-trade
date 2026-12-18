@@ -21,6 +21,7 @@ from backend.config.settings import Settings
 from backend.database.db import Database
 from backend.errors import AppError, BrokerError
 from backend.execution.engine import disarm_all_sessions
+from backend.execution.worker import AutomationWorker
 
 LOGGER = logging.getLogger("trader_platform")
 _CSRF_EXEMPT = {"/api/auth/login", "/api/auth/register"}
@@ -47,9 +48,13 @@ def create_app(settings: Optional[Settings] = None, database: Optional[Database]
         # A restart must never resume live or automated trading.
         with app.state.db.session() as session:
             app.state.disarmed_sessions = disarm_all_sessions(session, app.state.settings)
+        worker = AutomationWorker(app)
+        app.state.worker = worker
+        worker.start()
         try:
             yield
         finally:
+            worker.stop()
             app.state.db.dispose()
 
     app = FastAPI(

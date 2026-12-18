@@ -21,10 +21,11 @@ from backend.portfolio.service import (
     account_state, get_preference, open_positions, serialize_analysis, serialize_execution,
     serialize_order, serialize_position, serialize_proposal,
 )
-from backend.risk.service import config_with_derived
+from backend.risk.planner import estimate_trade_plan
+from backend.risk.service import config_with_derived, preference_config
 from .deps import client_ip, get_current_user, get_db, get_engine, get_settings, rate_limit
 from .schemas import (
-    EmergencyResetRequest, RejectProposalRequest, SessionAuthorizeRequest,
+    EmergencyResetRequest, PlanEstimateRequest, RejectProposalRequest, SessionAuthorizeRequest,
 )
 
 router = APIRouter(tags=["trading"])
@@ -163,6 +164,15 @@ def engine_tick(request: Request, db: Session = Depends(get_db),
                 engine: TradingEngine = Depends(get_engine)):
     rate_limit(request, "engine_tick", 30, 60)
     return engine.automation_tick()
+
+
+@router.post("/plan/estimate")
+def plan_estimate(payload: PlanEstimateRequest, request: Request, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    rate_limit(request, "plan_estimate", 120, 60)
+    pref = get_preference(db, user.id)
+    config = preference_config(pref)
+    return estimate_trade_plan(payload.model_dump(exclude_none=True), config)
 
 
 @router.get("/engine/status")

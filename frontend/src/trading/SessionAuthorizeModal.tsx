@@ -42,10 +42,14 @@ export function SessionAuthorizeModal({
         setConfig(cfg);
         setBrokers(brk);
         const connected = brk.brokers.filter((b) => b.supported && b.connected);
-        const preferred = [defaultBroker, brk.selected_broker, connected[0]?.key].find(
-          (key) => key && connected.some((b) => b.key === key),
-        );
-        setBroker(preferred || connected[0]?.key || "");
+        if (cfg.config.simulation_mode) {
+          setBroker("simulator");
+        } else {
+          const preferred = [defaultBroker, brk.selected_broker, connected[0]?.key].find(
+            (key) => key && connected.some((b) => b.key === key),
+          );
+          setBroker(preferred || connected[0]?.key || "");
+        }
         setDuration("30");
         setMaxCapital(fmtNumberInput(cfg.config.max_capital_inr));
         setMaxLoss(fmtNumberInput(cfg.config.daily_loss_limit_inr));
@@ -57,6 +61,11 @@ export function SessionAuthorizeModal({
   }, [open, defaultBroker]);
 
   const connectedBrokers = (brokers?.brokers || []).filter((b) => b.supported && b.connected);
+  const simulationMode = Boolean(config?.config.simulation_mode);
+  const brokerOptions: { key: string; label: string }[] = [
+    ...(simulationMode ? [{ key: "simulator", label: "Simulator (practice data)" }] : []),
+    ...connectedBrokers.map((b) => ({ key: b.key, label: b.name + " (" + (b.account_ref || "verified account") + ")" })),
+  ];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -119,18 +128,17 @@ export function SessionAuthorizeModal({
       <ErrorBanner message={loadError} />
       {config && brokers ? (
         <form id="session-form" className="stack" onSubmit={submit}>
-          {connectedBrokers.length === 0 ? (
+          {brokerOptions.length === 0 ? (
             <Notice tone="bad">
-              No connected broker is available. Connect Groww or Angel One in Broker Connections first.
+              No connected broker is available. Connect Groww or Angel One in Broker Connections, or turn on the
+              practice simulator in Plan and test.
             </Notice>
           ) : null}
-          <FormField label="Broker for this session">
+          <FormField label="Broker for this session" hint={simulationMode ? "Practice simulator mode is on. Session orders use simulated market data and paper fills." : undefined}>
             <select className="select" value={broker} onChange={(e) => setBroker(e.target.value)}>
-              {connectedBrokers.length === 0 ? <option value="">No connected broker</option> : null}
-              {connectedBrokers.map((b) => (
-                <option key={b.key} value={b.key}>
-                  {b.name} ({b.account_ref || "verified account"})
-                </option>
+              {brokerOptions.length === 0 ? <option value="">No connected broker</option> : null}
+              {brokerOptions.map((b) => (
+                <option key={b.key} value={b.key}>{b.label}</option>
               ))}
             </select>
           </FormField>

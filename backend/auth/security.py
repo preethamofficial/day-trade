@@ -62,8 +62,12 @@ def create_access_token(user_id: int, jti: str, secret_key: str, expires_at: dat
 def decode_access_token(token: str, secret_key: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     try:
         if now is not None:
-            return jwt.decode(token, _jwt_key(secret_key), algorithms=[JWT_ALG],
-                              issuer=_ISSUER, options={"verify_exp": False})
+            payload = jwt.decode(token, _jwt_key(secret_key), algorithms=[JWT_ALG],
+                                 issuer=_ISSUER, options={"verify_exp": False})
+            exp = payload.get("exp")
+            if exp is None or int(exp) <= int(now.timestamp()):
+                raise AppError("Session expired. Sign in again.", "SESSION_EXPIRED", 401)
+            return payload
         return jwt.decode(token, _jwt_key(secret_key), algorithms=[JWT_ALG], issuer=_ISSUER)
     except jwt.ExpiredSignatureError:
         raise AppError("Session expired. Sign in again.", "SESSION_EXPIRED", 401)

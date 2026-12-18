@@ -55,6 +55,7 @@ DEFAULT_USER_CONFIG: Dict[str, Any] = {
     "allow_options": False,
     "allow_margin": False,
     "forced_trades": False,
+    "simulation_mode": False,
 }
 
 HARD_LIMITS: Dict[str, Any] = {
@@ -156,6 +157,8 @@ def validate_user_config(raw: Dict[str, Any]) -> Dict[str, Any]:
         if clean.get(key) is not False:
             raise AppError("%s must be false: the Version 3 policy forbids it." % key,
                            "CONFIG_VIOLATES_RISK_POLICY", 422)
+    if not isinstance(clean.get("simulation_mode"), bool):
+        raise AppError("simulation_mode must be true or false.", "CONFIG_INVALID", 422)
 
     _num(clean, "max_capital_inr", 4000.0, MAX_CAPITAL_INR)
     _int(clean, "max_slots", 1, MAX_SLOTS)

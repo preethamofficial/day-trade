@@ -103,6 +103,11 @@ class MarketDataService:
 
 def get_market_provider(db: Session, user_id: int, settings: Settings, pref=None,
                         factory: Optional[Callable[..., Any]] = None):
+    pref = pref or get_preference(db, user_id)
+    config = pref.config_json if isinstance(pref.config_json, dict) else {}
+    if config.get("simulation_mode") is True:
+        from backend.market_data.simulator import SimulatedMarketProvider
+        return SimulatedMarketProvider(settings)
     if factory is not None:
         return factory(db, user_id, settings, pref)
     return MarketDataService(db, user_id, settings, pref)

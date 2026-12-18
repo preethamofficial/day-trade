@@ -11,6 +11,7 @@ import type {
   Execution,
   MonitorResponse,
   Order,
+  PlanEstimate,
   PortfolioResponse,
   Proposal,
   ReportListItem,
@@ -162,6 +163,10 @@ export const api = {
     get: () => request<ConfigPayload>("/api/config"),
     update: (body: Record<string, unknown>) => request<ConfigPayload>("/api/config", { method: "PUT", body }),
     audit: () => request<{ items: ConfigAuditItem[] }>("/api/config/audit"),
+  },
+  plan: {
+    estimate: (body: Record<string, unknown>) =>
+      request<PlanEstimate>("/api/plan/estimate", { method: "POST", body }),
   },
   trading: {
     dashboard: () => request<DashboardData>("/api/dashboard"),

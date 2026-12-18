@@ -5,6 +5,7 @@ import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./dashboard/DashboardPage";
 import { BrokerConnectionsPage } from "./broker-connections/BrokerConnectionsPage";
 import { TradingPage } from "./trading/TradingPage";
+import { PlannerPage } from "./trading/PlannerPage";
 import { PortfolioPage } from "./portfolio/PortfolioPage";
 import { OrdersPage } from "./trading/OrdersPage";
 import { ReportsPage } from "./reports/ReportsPage";
@@ -17,6 +18,7 @@ const NAV: { key: PageKey; label: string; icon: Parameters<typeof Icon>[0]["name
   { key: "dashboard", label: "Dashboard", icon: "dashboard" },
   { key: "brokers", label: "Broker connections", icon: "broker" },
   { key: "trading", label: "Trading", icon: "spark" },
+  { key: "planner", label: "Plan and test", icon: "target" },
   { key: "portfolio", label: "Portfolio", icon: "portfolio" },
   { key: "orders", label: "Orders", icon: "orders" },
   { key: "reports", label: "Reports", icon: "report" },
@@ -249,6 +251,7 @@ export function App() {
           {page === "dashboard" ? <DashboardPage {...pageProps} /> : null}
           {page === "brokers" ? <BrokerConnectionsPage {...pageProps} /> : null}
           {page === "trading" ? <TradingPage {...pageProps} /> : null}
+          {page === "planner" ? <PlannerPage {...pageProps} /> : null}
           {page === "portfolio" ? <PortfolioPage {...pageProps} /> : null}
           {page === "orders" ? <OrdersPage /> : null}
           {page === "reports" ? <ReportsPage {...pageProps} /> : null}

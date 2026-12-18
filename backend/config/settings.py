@@ -89,6 +89,9 @@ class Settings:
     now_fn: Callable[[], datetime] = field(default=_utc_now)
     # Test-only switch: disable rate limit checks.
     rate_limit_enabled: bool = True
+    # Background loop that ticks active paper automation sessions automatically.
+    automation_loop_enabled: bool = True
+    automation_loop_interval_seconds: int = 15
 
     @classmethod
     def from_env(cls, data_dir: Optional[Path] = None, **overrides) -> "Settings":
@@ -119,6 +122,8 @@ class Settings:
             angel_one_static_ip_registered=_env_bool("ANGEL_ONE_STATIC_IP_REGISTERED", False),
             angel_one_base_url=env.get("ANGEL_ONE_API_BASE_URL", "https://apiconnect.angelone.in"),
             rate_limit_enabled=_env_bool("TRADER_RATE_LIMIT_ENABLED", True),
+            automation_loop_enabled=_env_bool("TRADER_AUTOMATION_LOOP_ENABLED", True),
+            automation_loop_interval_seconds=max(5, _env_int("TRADER_AUTOMATION_LOOP_INTERVAL_SECONDS", 15)),
         )
         for key, value in overrides.items():
             setattr(settings, key, value)

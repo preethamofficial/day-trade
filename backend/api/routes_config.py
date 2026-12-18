@@ -124,7 +124,8 @@ def update_config(payload: ConfigUpdateRequest, request: Request, db: Session = 
         account.realized_gross_cumulative_inr = 0.0
         account.charges_cumulative_inr = 0.0
 
-    if new_mode != "automation" or (new_broker and new_broker != pref.selected_broker):
+    simulation_changed = bool(clean.get("simulation_mode")) != bool(before_config.get("simulation_mode"))
+    if new_mode != "automation" or simulation_changed or (new_broker and new_broker != pref.selected_broker):
         rows = db.scalars(select(TradingSession).where(
             TradingSession.user_id == user.id, TradingSession.status == "active")).all()
         for row in rows:

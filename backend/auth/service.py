@@ -74,19 +74,19 @@ def create_login_session(db: Session, settings: Settings, user: User,
 
 def revoke_login_session(db: Session, settings: Settings, token: str) -> None:
     try:
-        payload = security.decode_access_token(token, settings.secret_key or "")
+        payload = security.decode_access_token(token, settings.secret_key or "", now=settings.now())
     except AppError:
         return
     row = db.scalar(select(UserSession).where(UserSession.jti == payload.get("jti", "")))
     if row is not None and row.revoked_at is None:
-        row.revoked_at = utcnow()
+        row.revoked_at = to_naive_utc(settings.now())
 
 
 def user_from_token(db: Session, settings: Settings, token: Optional[str]) -> Tuple[User, UserSession]:
     if not token:
         raise AuthError("Sign in to continue.")
     try:
-        payload = security.decode_access_token(token, settings.secret_key or "")
+        payload = security.decode_access_token(token, settings.secret_key or "", now=settings.now())
     except AppError as exc:
         raise AuthError(exc.message, exc.code)
     try:

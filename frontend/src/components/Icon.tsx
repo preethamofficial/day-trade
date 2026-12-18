@@ -16,7 +16,8 @@ export type IconName =
   | "plus"
   | "sun"
   | "moon"
-  | "warning";
+  | "warning"
+  | "target";
 
 const PATHS: Record<IconName, string> = {
   dashboard: "M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z",
@@ -37,6 +38,7 @@ const PATHS: Record<IconName, string> = {
   sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z",
   warning: "M12 3l10 18H2zM12 9v5M12 17.5v.5",
+  target: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 1v3M12 20v3M1 12h3M20 12h3",
 };
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

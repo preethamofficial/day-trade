@@ -61,6 +61,7 @@ class ConfigUpdateRequest(BaseModel):
     allow_options: Optional[bool] = None
     allow_margin: Optional[bool] = None
     forced_trades: Optional[bool] = None
+    simulation_mode: Optional[bool] = None
     mode: Optional[str] = None
     selected_broker: Optional[str] = None
 
@@ -89,3 +90,14 @@ class ReportGenerateRequest(BaseModel):
 class RejectProposalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: Optional[str] = Field(default=None, max_length=300)
+
+
+class PlanEstimateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    trades_per_day: Optional[int] = None
+    per_trade_inr: Optional[float] = None
+    stop_loss_pct: Optional[float] = None
+    take_profit_pct: Optional[float] = None
+    win_rate_pct: Optional[float] = None
+    slippage_bps: Optional[float] = None
+    daily_loss_limit_inr: Optional[float] = None

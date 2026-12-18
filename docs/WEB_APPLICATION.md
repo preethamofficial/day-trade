@@ -29,6 +29,9 @@ The backend serves frontend/dist when it exists.
 
 ## Main features
 - Login and profile with HTTP-only session cookie.
+- Trade planner: choose total trades, money per trade, stop loss, take profit, win rate and daily loss. See best, expected and worst case with estimated charges before saving the plan.
+- Practice simulator: optional simulated market data, labeled simulator everywhere, so automatic paper trading can be tested without a broker connection or NSE market hours. The switch is in Plan and test and in Settings.
+- Background automation loop: active paper sessions tick about every 15 seconds (`TRADER_AUTOMATION_LOOP_ENABLED`, `TRADER_AUTOMATION_LOOP_INTERVAL_SECONDS`). Still paper only, still time limited and still disarmed on restart.
 - Broker connections for Groww and Angel One.
 - Configuration panel with server-side validation and audit.
 - AI discovery workspace with explanations.

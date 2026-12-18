@@ -181,6 +181,8 @@ class TradingEngine:
                 "closed_today": int(closed_today)}
 
     def _entry_window_open(self, config: Dict[str, Any]) -> bool:
+        if config.get("simulation_mode"):
+            return True
         local = self._now().astimezone(IST)
         minute = local.hour * 60 + local.minute
         return _minutes(config["trading_start"]) <= minute <= _minutes(config["no_new_entries_after"])
@@ -228,16 +230,26 @@ class TradingEngine:
                 raise EngineError("Emergency stop is active. Reset it before authorizing a session.",
                                   "EMERGENCY_STOP_ACTIVE", 409)
             broker_key = str(broker or "").strip().lower()
-            if broker_key not in registry.ADAPTERS:
-                raise EngineError("Choose a supported broker.", "BROKER_UNSUPPORTED", 422)
-            conn = get_connection(self.db, self.user.id, broker_key)
-            if conn is None or effective_status(conn, self.settings) != "connected":
-                raise EngineError("Connect %s and verify the account first."
-                                  % registry.ADAPTERS[broker_key].name, "BROKER_NOT_CONNECTED", 409)
-            if pref.selected_broker and pref.selected_broker != broker_key:
-                raise EngineError("The session broker must match the selected broker.",
-                                  "BROKER_MISMATCH", 409)
             config = preference_config(pref)
+            simulation = bool(config.get("simulation_mode"))
+            if simulation:
+                if broker_key != "simulator":
+                    raise EngineError("Practice simulator mode needs the simulator broker for the session.",
+                                      "BROKER_MISMATCH", 409)
+                conn = None
+            else:
+                if broker_key == "simulator":
+                    raise EngineError("Turn on Practice simulator mode before using simulated market data.",
+                                      "SIMULATION_NOT_ENABLED", 409)
+                if broker_key not in registry.ADAPTERS:
+                    raise EngineError("Choose a supported broker.", "BROKER_UNSUPPORTED", 422)
+                conn = get_connection(self.db, self.user.id, broker_key)
+                if conn is None or effective_status(conn, self.settings) != "connected":
+                    raise EngineError("Connect %s and verify the account first."
+                                      % registry.ADAPTERS[broker_key].name, "BROKER_NOT_CONNECTED", 409)
+                if pref.selected_broker and pref.selected_broker != broker_key:
+                    raise EngineError("The session broker must match the selected broker.",
+                                      "BROKER_MISMATCH", 409)
             plan = build_plan(config)
             provider = self._provider(pref)
             market = provider.market_state()
@@ -280,7 +292,8 @@ class TradingEngine:
                 raise EngineError("Too little time remains in the NSE session to authorize automation.",
                                   "MARKET_CLOSED", 409)
             session = TradingSession(
-                user_id=self.user.id, broker_connection_id=conn.id, broker=broker_key,
+                user_id=self.user.id, broker_connection_id=conn.id if conn is not None else None,
+                broker=broker_key,
                 mode="automation", paper=True, status="active", authorized_by=self.user.name,
                 authorized_at=to_naive_utc(now), expires_at=to_naive_utc(expires),
                 live_execution_enabled=False,
@@ -290,7 +303,8 @@ class TradingEngine:
                     "duration_minutes": duration, "explicit_yes": True,
                 },
             )
-            pref.selected_broker = broker_key
+            if broker_key != "simulator":
+                pref.selected_broker = broker_key
             self.db.add(session)
             self.db.flush()
             audit_service.audit(self.db, self.user.id, "session.authorized", "trading_session", str(session.id),
@@ -299,7 +313,7 @@ class TradingEngine:
             audit_service.activity(
                 self.db, self.user.id, "session_authorized",
                 "Bounded paper automation authorized on %s until %s IST. Live execution stays disabled."
-                % (registry.ADAPTERS[broker_key].name,
+                % (getattr(registry.ADAPTERS.get(broker_key), "name", "Simulator (practice data)"),
                    expires.astimezone(IST).strftime("%H:%M")),
                 "success", {"session_id": session.id, "expires_at": iso_utc(session.expires_at)},
             )
@@ -938,9 +952,10 @@ class TradingEngine:
             held = (now - opened).total_seconds() / 60.0
             if held >= float(config["max_holding_minutes"]):
                 return "MAX_HOLDING_TIME"
-        local = now.astimezone(IST)
-        if local.hour * 60 + local.minute >= _minutes(config["trading_end"]):
-            return "FLAT_BY_CLOSE"
+        if not config.get("simulation_mode"):
+            local = now.astimezone(IST)
+            if local.hour * 60 + local.minute >= _minutes(config["trading_end"]):
+                return "FLAT_BY_CLOSE"
         return None
 
     def monitor_positions(self) -> Dict[str, Any]:
@@ -1141,6 +1156,7 @@ class TradingEngine:
             "session_required_for_automation": True,
             "broker_connected": bool(conn_info.get("connected")),
             "data_source": conn_info.get("broker") or "none",
+            "simulation_mode": bool(preference_config(pref).get("simulation_mode")),
             "market": market,
             "selected_broker": pref.selected_broker,
         }
