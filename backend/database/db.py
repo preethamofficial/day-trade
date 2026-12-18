@@ -47,16 +47,24 @@ class Database:
     def __init__(self, url: str, echo: bool = False):
         self.url = url
         kwargs = {"echo": echo, "future": True}
-        if url.startswith("sqlite"):
-            kwargs["connect_args"] = {"check_same_thread": False}
-            if url in ("sqlite://", "sqlite:///:memory:"):
+        is_sqlite = url.startswith("sqlite")
+        is_memory = url in ("sqlite://", "sqlite:///:memory:")
+        if is_sqlite:
+            # Wait for a busy writer instead of failing at once when the worker and requests collide.
+            kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
+            if is_memory:
                 kwargs["poolclass"] = StaticPool
         self.engine = create_engine(url, **kwargs)
-        if url.startswith("sqlite"):
+        if is_sqlite:
             @event.listens_for(self.engine, "connect")
             def _fk_on(dbapi_conn, _record):  # pragma: no cover - driver callback
                 cur = dbapi_conn.cursor()
                 cur.execute("PRAGMA foreign_keys=ON")
+                cur.execute("PRAGMA busy_timeout=30000")
+                if not is_memory:
+                    # WAL lets reads continue while the background loop writes.
+                    cur.execute("PRAGMA journal_mode=WAL")
+                    cur.execute("PRAGMA synchronous=NORMAL")
                 cur.close()
         self.SessionLocal = sessionmaker(bind=self.engine, autoflush=False, expire_on_commit=False)
 

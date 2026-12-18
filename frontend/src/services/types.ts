@@ -360,6 +360,7 @@ export interface PlanEstimate {
     daily_loss_limit_inr: number;
     max_per_slot_inr: number;
     max_trades_per_day: number;
+    min_reward_risk: number;
   };
   per_trade: {
     budget_inr: number;
@@ -367,18 +368,22 @@ export interface PlanEstimate {
     estimated_buy_charges_inr: number;
     estimated_charges_if_target_inr: number;
     estimated_charges_if_stop_inr: number;
+    total_outlay_inr: number;
+    reserved_exit_charges_inr: number;
     target_value_inr: number;
     stop_value_inr: number;
     gross_profit_if_target_inr: number;
     net_profit_if_target_inr: number;
     net_loss_if_stop_inr: number;
     reward_risk_after_charges: number;
+    meets_min_reward_risk: boolean;
     max_loss_pct_of_capital: number;
   };
   totals: {
     trades: number;
     total_trade_value_inr: number;
     total_outlay_inr: number;
+    total_budget_inr: number;
     capital_covers_one_batch: boolean;
     estimated_charges_best_inr: number;
     estimated_charges_worst_inr: number;
@@ -386,6 +391,7 @@ export interface PlanEstimate {
     expected_profit_inr: number;
     max_loss_if_all_stops_inr: number;
     max_loss_allowed_today_inr: number;
+    worst_case_loss_cap_inr: number;
     kill_switch_equity_floor_inr: number;
   };
   scenarios: PlanScenario[];

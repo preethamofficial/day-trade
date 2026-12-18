@@ -30,6 +30,13 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+
+
 def _read_or_create_secret(path: Path, generator: Callable[[], str]) -> str:
     if path.exists():
         value = path.read_text(encoding="utf-8").strip()
@@ -92,21 +99,26 @@ class Settings:
     # Background loop that ticks active paper automation sessions automatically.
     automation_loop_enabled: bool = True
     automation_loop_interval_seconds: int = 15
+    execution_lock_ttl_seconds: int = 300
+    execution_lock_wait_seconds: float = 0.75
 
     @classmethod
     def from_env(cls, data_dir: Optional[Path] = None, **overrides) -> "Settings":
         data = Path(data_dir) if data_dir else Path(os.environ.get("TRADER_DATA_DIR", str(DEFAULT_DATA_DIR)))
         data.mkdir(parents=True, exist_ok=True)
         env = os.environ
+        environment = str(env.get("TRADER_ENV", "development")).strip().lower() or "development"
+        is_production = environment in ("production", "prod")
         settings = cls(
             app_name="Day Trader Platform",
-            environment=env.get("TRADER_ENV", "development"),
+            environment=environment,
             data_dir=data,
             database_url=env.get("TRADER_DATABASE_URL"),
             secret_key=env.get("APP_SECRET_KEY"),
             encryption_key=env.get("APP_ENCRYPTION_KEY"),
             frontend_dist=Path(env.get("TRADER_FRONTEND_DIST", str(ROOT / "frontend" / "dist"))),
-            cookie_secure=_env_bool("TRADER_COOKIE_SECURE", False),
+            # Production defaults to secure cookies. Development keeps the local default.
+            cookie_secure=_env_bool("TRADER_COOKIE_SECURE", is_production),
             live_execution_enabled=_env_bool("TRADER_LIVE_EXECUTION_ENABLED", False),
             compliance_approved=_env_bool("TRADER_COMPLIANCE_APPROVED", False),
             paper_slippage_bps=_env_int("TRADER_PAPER_SLIPPAGE_BPS", 5),
@@ -124,11 +136,40 @@ class Settings:
             rate_limit_enabled=_env_bool("TRADER_RATE_LIMIT_ENABLED", True),
             automation_loop_enabled=_env_bool("TRADER_AUTOMATION_LOOP_ENABLED", True),
             automation_loop_interval_seconds=max(5, _env_int("TRADER_AUTOMATION_LOOP_INTERVAL_SECONDS", 15)),
+            execution_lock_ttl_seconds=max(30, _env_int("TRADER_EXECUTION_LOCK_TTL_SECONDS", 300)),
+            execution_lock_wait_seconds=max(0.0, _env_float("TRADER_EXECUTION_LOCK_WAIT_SECONDS", 0.75)),
         )
         for key, value in overrides.items():
             setattr(settings, key, value)
+        settings.validate_production()
         settings.ensure_keys()
         return settings
+
+    @property
+    def is_production(self) -> bool:
+        return str(self.environment or "").strip().lower() in ("production", "prod")
+
+    def validate_production(self) -> None:
+        """Fail fast when production settings are unsafe."""
+        if not self.is_production:
+            return
+        problems = []
+        if not self.secret_key:
+            problems.append("APP_SECRET_KEY is required")
+        if not self.encryption_key:
+            problems.append("APP_ENCRYPTION_KEY is required")
+        if not self.cookie_secure:
+            problems.append("TRADER_COOKIE_SECURE must be true")
+        if self.cookie_samesite not in ("lax", "strict"):
+            problems.append("cookie samesite must be lax or strict")
+        if problems:
+            raise RuntimeError("Unsafe production configuration: " + "; ".join(problems) + ".")
+        if self.encryption_key:
+            try:
+                from cryptography.fernet import Fernet
+                Fernet(self.encryption_key.encode("ascii"))
+            except Exception:
+                raise RuntimeError("APP_ENCRYPTION_KEY is not a valid Fernet key.")
 
     def ensure_keys(self) -> None:
         if not self.secret_key:

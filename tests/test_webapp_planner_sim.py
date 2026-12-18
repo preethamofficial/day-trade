@@ -53,7 +53,12 @@ class PlannerAndSimulatorTests(unittest.TestCase):
         self.assertGreater(per["net_loss_if_stop_inr"], 0)
         self.assertGreater(per["reward_risk_after_charges"], 0)
         self.assertEqual(totals["trades"], 4)
-        self.assertEqual(totals["total_outlay_inr"], 1600)
+        self.assertEqual(totals["total_budget_inr"], 1600)
+        self.assertLessEqual(totals["total_outlay_inr"], 1600)
+        self.assertEqual(totals["total_outlay_inr"], round(per["total_outlay_inr"] * 4, 2))
+        self.assertLessEqual(per["total_outlay_inr"], 400)
+        self.assertIn("meets_min_reward_risk", per)
+        self.assertIn("worst_case_loss_cap_inr", totals)
         by_key = {s["key"]: s for s in data["scenarios"]}
         self.assertGreater(by_key["best"]["net_pnl_inr"], by_key["expected"]["net_pnl_inr"])
         self.assertGreater(by_key["expected"]["net_pnl_inr"], by_key["worst"]["net_pnl_inr"])

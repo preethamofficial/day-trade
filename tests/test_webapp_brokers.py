@@ -264,6 +264,19 @@ class AngelOneTests(unittest.TestCase):
         self.assertEqual(cm.exception.code, "STATIC_IP_NOT_REGISTERED")
         self.assertEqual(len(calls), 1)
 
+    def test_quote_request_uses_documented_angel_one_field(self):
+        settings = make_settings(self.dir, self.now_ref, angel_one_api_key="my-app-key")
+        calls = []
+        master = [{"token": "2885", "symbol": "RELIANCE-EQ", "exch_seg": "NSE", "name": "RELIANCE"}]
+        adapter = AngelOneAdapter({"auth_token": "angel-secret", "feed_token": "feed"}, settings,
+                                  transport=fake_angel_transport(calls), instrument_master=master)
+        quotes = adapter.fetch_quotes(["RELIANCE"])
+        self.assertEqual(quotes["RELIANCE"]["price"], 101.5)
+        body = calls[-1]["body"]
+        self.assertEqual(body["tradingsymbol"], "RELIANCE-EQ")
+        self.assertEqual(body["symboltoken"], "2885")
+        self.assertNotIn("trading_symbol", body)
+
     def test_adapter_order_payload_when_static_ip_confirmed(self):
         settings = make_settings(self.dir, self.now_ref, angel_one_api_key="my-app-key",
                                  live_execution_enabled=True, compliance_approved=True,

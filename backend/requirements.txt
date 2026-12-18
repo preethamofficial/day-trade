@@ -1,0 +1,8 @@
+# Pinned backend runtime dependencies. Versions match the tested environment on 2026-12-18.
+fastapi==0.115.14
+uvicorn==0.52.0
+SQLAlchemy==2.0.51
+bcrypt==4.0.1
+PyJWT==2.13.0
+cryptography==50.0.1
+pydantic==2.13.4

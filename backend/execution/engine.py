@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
@@ -30,6 +31,7 @@ from backend.brokers.base import clean_symbol, parse_timestamp
 from backend.brokers.service import effective_status, get_connection
 from backend.config.settings import Settings
 from backend.database.db import iso_utc, to_naive_utc
+from backend.database.locks import acquire_db_lock, release_db_lock
 from backend.database.models import (
     AiAnalysis, Execution, Order, OrderProposal, Position, TradingPreference, TradingSession, User,
 )
@@ -111,6 +113,59 @@ class TradingEngine:
         self.user = user
         self.settings = settings
         self.market_factory = market_factory
+        self._lock_depth = 0
+        self._lock_owner: Optional[str] = None
+
+    @contextmanager
+    def _execution_lock(self):
+        """Serialize trading work for this user across threads and processes.
+
+        The in-process lock removes local contention. The database lease makes
+        the lock hold across server processes. The transaction is committed
+        before the lease is released, so the next owner sees all new rows.
+        Nested calls inside one engine instance reuse the outer lease.
+        """
+        if self._lock_depth > 0:
+            self._lock_depth += 1
+            try:
+                yield
+            finally:
+                self._lock_depth -= 1
+            return
+        # Commit any pending read or setup write first. This releases a SQLite
+        # write transaction so the lock table write on another connection cannot block.
+        self.db.commit()
+        local_lock = _lock_for(self.user.id)
+        local_lock.acquire()
+        owner = uuid.uuid4().hex
+        name = "engine:user:%d" % int(self.user.id)
+        acquired = acquire_db_lock(
+            self.db.get_bind(), name, owner, self.settings.execution_lock_ttl_seconds,
+            self.settings.now(), wait_seconds=self.settings.execution_lock_wait_seconds,
+        )
+        if not acquired:
+            local_lock.release()
+            raise EngineError(
+                "Another trading operation is in progress for this account. Try again.",
+                "ENGINE_BUSY", 409, {"reasons": ["ENGINE_BUSY"]},
+            )
+        self._lock_owner = owner
+        self._lock_depth = 1
+        try:
+            yield
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            raise
+        finally:
+            self._lock_depth = 0
+            try:
+                release_db_lock(self.db.get_bind(), name, owner)
+            except Exception:
+                pass
+            finally:
+                self._lock_owner = None
+                local_lock.release()
 
     # ------------------------------------------------------------------ helpers
 
@@ -218,7 +273,7 @@ class TradingEngine:
                           max_capital_inr: Optional[float] = None, max_loss_inr: Optional[float] = None,
                           max_trades_per_day: Optional[int] = None,
                           symbols: Optional[List[str]] = None, ip: Optional[str] = None) -> TradingSession:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             self._expire_sessions(pref)
             if str(typed_yes or "").strip().lower() != "yes":
@@ -320,7 +375,7 @@ class TradingEngine:
             return session
 
     def revoke_session(self, session_id: int, reason: str = "USER_REVOKED") -> TradingSession:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             row = self.db.get(TradingSession, session_id)
             if row is None or row.user_id != self.user.id:
                 raise NotFoundError("Trading session not found.", "SESSION_NOT_FOUND")
@@ -336,7 +391,7 @@ class TradingEngine:
             return row
 
     def stop_automation(self) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             self._expire_sessions(pref)
             rows = self.db.scalars(select(TradingSession).where(
@@ -353,7 +408,7 @@ class TradingEngine:
             return {"stopped_sessions": len(rows), "active_session": None}
 
     def pause_engine(self) -> TradingPreference:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             if not pref.engine_paused:
                 pref.engine_paused = True
@@ -364,7 +419,7 @@ class TradingEngine:
             return pref
 
     def resume_engine(self) -> TradingPreference:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             if pref.engine_paused:
                 pref.engine_paused = False
@@ -375,7 +430,7 @@ class TradingEngine:
             return pref
 
     def emergency_stop(self, ip: Optional[str] = None) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             now = self._naive_now()
             pref.emergency_stop = True
@@ -413,7 +468,7 @@ class TradingEngine:
             }
 
     def reset_emergency_stop(self, confirm: str, ip: Optional[str] = None) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             if str(confirm or "").strip() != "RESET":
                 raise EngineError("Type RESET to clear the emergency stop.", "CONFIRM_REQUIRED", 422)
             pref = get_preference(self.db, self.user.id)
@@ -431,7 +486,7 @@ class TradingEngine:
     # ------------------------------------------------------------------ scanning
 
     def run_scan(self) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             if pref.engine_paused:
                 raise EngineError("AI is paused. Resume analysis before starting a scan.", "ENGINE_PAUSED", 409)
@@ -659,7 +714,11 @@ class TradingEngine:
 
     # ------------------------------------------------------------------ order submission
 
-    def _submit_order(self, pref: TradingPreference, *, symbol: str, side: str, qty: int, price: float,
+    def _submit_order(self, *args, **kwargs) -> Order:
+        with self._execution_lock():
+            return self._submit_order_inner(*args, **kwargs)
+
+    def _submit_order_inner(self, pref: TradingPreference, *, symbol: str, side: str, qty: int, price: float,
                       stop_price: Optional[float], target_price: Optional[float], reason: str,
                       exit_reason: Optional[str], mode: str, proposal: Optional[OrderProposal] = None,
                       session: Optional[TradingSession] = None, idempotency_key: Optional[str] = None,
@@ -862,7 +921,7 @@ class TradingEngine:
     # ------------------------------------------------------------------ proposals
 
     def approve_proposal(self, proposal_id: int, actor: Optional[str] = None) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             self._expire_sessions(pref)
             prop = self.db.get(OrderProposal, proposal_id)
@@ -921,7 +980,7 @@ class TradingEngine:
             return {"proposal": serialize_proposal(prop), "order": serialize_order(order)}
 
     def reject_proposal(self, proposal_id: int, actor: Optional[str] = None) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             prop = self.db.get(OrderProposal, proposal_id)
             if prop is None or prop.user_id != self.user.id:
                 raise NotFoundError("Trade proposal not found.", "PROPOSAL_NOT_FOUND")
@@ -959,7 +1018,7 @@ class TradingEngine:
         return None
 
     def monitor_positions(self) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             self._expire_sessions(pref)
             config = preference_config(pref)
@@ -1086,7 +1145,7 @@ class TradingEngine:
             }
 
     def automation_tick(self) -> Dict[str, Any]:
-        with _lock_for(self.user.id):
+        with self._execution_lock():
             pref = get_preference(self.db, self.user.id)
             self._expire_sessions(pref)
             if pref.emergency_stop:

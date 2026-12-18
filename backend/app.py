@@ -10,12 +10,12 @@ from typing import Optional
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
 from backend.api import routes_auth, routes_brokers, routes_config, routes_reports, routes_trading
-from backend.auth.rate_limit import RateLimiter
+from backend.auth.rate_limit import DatabaseRateLimiter
 from backend.auth.security import install_log_redaction
 from backend.config.settings import Settings
 from backend.database.db import Database
@@ -38,6 +38,7 @@ def _error(status: int, code: str, message: str, details=None) -> JSONResponse:
 def create_app(settings: Optional[Settings] = None, database: Optional[Database] = None,
                market_factory=None) -> FastAPI:
     settings = settings or Settings.from_env()
+    settings.validate_production()
     settings.ensure_keys()
     install_log_redaction()
     db = database or Database(settings.effective_database_url)
@@ -64,12 +65,20 @@ def create_app(settings: Optional[Settings] = None, database: Optional[Database]
     app.state.settings = settings
     app.state.db = db
     app.state.market_factory = market_factory
-    app.state.limiter = RateLimiter(enabled=settings.rate_limit_enabled)
+    app.state.limiter = DatabaseRateLimiter(db.engine, enabled=settings.rate_limit_enabled)
     app.state.disarmed_sessions = 0
 
     @app.middleware("http")
     async def security_middleware(request: Request, call_next):
         path = request.url.path
+        if settings.is_production and path != "/api/health":
+            forwarded = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+            if request.url.scheme != "https" and forwarded != "https":
+                if path.startswith("/api/"):
+                    return _error(400, "HTTPS_REQUIRED", "HTTPS is required in production.")
+                host = request.headers.get("host") or ""
+                query = ("?" + request.url.query) if request.url.query else ""
+                return RedirectResponse(url="https://%s%s%s" % (host, path, query), status_code=308)
         if request.method not in _SAFE_METHODS and path.startswith("/api/"):
             try:
                 length = int(request.headers.get("content-length") or 0)
@@ -94,6 +103,8 @@ def create_app(settings: Optional[Settings] = None, database: Optional[Database]
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         response.headers.setdefault("Cache-Control", "no-store")
+        if settings.is_production:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -133,13 +144,30 @@ def create_app(settings: Optional[Settings] = None, database: Optional[Database]
     @app.get("/api/health")
     def health():
         s: Settings = app.state.settings
+        db_ok = True
+        try:
+            with app.state.db.engine.connect() as conn:
+                from sqlalchemy import text
+                conn.execute(text("SELECT 1"))
+        except Exception:
+            db_ok = False
+        worker = getattr(app.state, "worker", None)
         return {
-            "status": "ok",
+            "status": "ok" if db_ok else "degraded",
             "app": s.app_name,
             "version": "1.0.0",
+            "environment": s.environment,
             "live_execution_enabled": False,
             "live_orders_allowed": False,
             "paper_only": True,
+            "monitoring": {
+                "database": "ok" if db_ok else "error",
+                "rate_limiter": "database" if s.rate_limit_enabled else "disabled",
+                "automation": worker.snapshot() if worker is not None else {
+                    "enabled": bool(s.automation_loop_enabled), "running": False,
+                    "interval_seconds": s.automation_loop_interval_seconds,
+                },
+            },
         }
 
     app.include_router(routes_auth.router, prefix="/api")

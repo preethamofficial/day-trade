@@ -260,6 +260,11 @@ export function PlannerPage({ onNotify, onNavigate }: PageProps) {
 
       {plan ? (
         <>
+          {!plan.per_trade.meets_min_reward_risk ? (
+            <Notice tone="warn">
+              This plan fails the strategy reward-to-risk filter. Reward-to-risk after charges is {num(plan.per_trade.reward_risk_after_charges)}, below your configured minimum of {num(plan.inputs.min_reward_risk)}. The engine will block these entries unless the target is higher or the stop is tighter.
+            </Notice>
+          ) : null}
           <div className="stats-grid">
             {plan.scenarios.map((s) => (
               <Stat
@@ -277,12 +282,14 @@ export function PlannerPage({ onNotify, onNavigate }: PageProps) {
               <ul className="rule-list">
                 <li><span>Money invested in shares</span><span>{inr(plan.per_trade.invest_value_inr)}</span></li>
                 <li><span>Estimated buy charges</span><span>{inr(plan.per_trade.estimated_buy_charges_inr)}</span></li>
+                <li><span>Reserved exit charges at stop</span><span>{inr(plan.per_trade.reserved_exit_charges_inr)}</span></li>
+                <li><span><strong>Total reserved including charges</strong></span><span><strong>{inr(plan.per_trade.total_outlay_inr)}</strong></span></li>
                 <li><span>Estimated charges if target hits</span><span>{inr(plan.per_trade.estimated_charges_if_target_inr)}</span></li>
                 <li><span>Estimated charges if stop hits</span><span>{inr(plan.per_trade.estimated_charges_if_stop_inr)}</span></li>
                 <li><span>Gain if target hits (gross)</span><span>{inr(plan.per_trade.gross_profit_if_target_inr)}</span></li>
                 <li><span>Profit if target hits (net)</span><span>{inr(plan.per_trade.net_profit_if_target_inr)}</span></li>
                 <li><span><strong>Maximum loss per trade (net)</strong></span><span><strong>{inr(plan.per_trade.net_loss_if_stop_inr)}</strong></span></li>
-                <li><span>Reward / risk after charges</span><span>{num(plan.per_trade.reward_risk_after_charges)}</span></li>
+                <li><span>Reward / risk after charges</span><span>{num(plan.per_trade.reward_risk_after_charges)} {plan.per_trade.meets_min_reward_risk ? "" : "(below minimum " + num(plan.inputs.min_reward_risk) + ")"}</span></li>
                 <li><span>Max loss as share of capital</span><span>{num(plan.per_trade.max_loss_pct_of_capital)}%</span></li>
               </ul>
             </Card>
@@ -291,6 +298,7 @@ export function PlannerPage({ onNotify, onNavigate }: PageProps) {
               <ul className="rule-list">
                 <li><span>Total trade value across all trades</span><span>{inr(plan.totals.total_trade_value_inr)}</span></li>
                 <li><span>Total money set aside (with charges)</span><span>{inr(plan.totals.total_outlay_inr)}</span></li>
+                <li><span>Planned budget before charges</span><span>{inr(plan.totals.total_budget_inr)}</span></li>
                 <li><span>Estimated charges, best case</span><span>{inr(plan.totals.estimated_charges_best_inr)}</span></li>
                 <li><span>Estimated charges, worst case</span><span>{inr(plan.totals.estimated_charges_worst_inr)}</span></li>
                 <li><span>Best case profit</span><span>{inr(plan.totals.best_case_profit_inr)}</span></li>

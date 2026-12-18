@@ -139,7 +139,25 @@ class SecretRedactionFilter(logging.Filter):
 
 
 def install_log_redaction() -> None:
-    root = logging.getLogger()
-    for handler in root.handlers:
-        if not any(isinstance(f, SecretRedactionFilter) for f in handler.filters):
-            handler.addFilter(SecretRedactionFilter())
+    """Attach the redaction filter to the root logger, uvicorn loggers and every handler.
+
+    Uvicorn access logs include the request path and query string. The Angel One
+    callback carries tokens in the query string, so those loggers must be covered
+    too, not only the root handler.
+    """
+    loggers = [logging.getLogger()]
+    for name in ("uvicorn", "uvicorn.access", "uvicorn.error", "fastapi"):
+        loggers.append(logging.getLogger(name))
+    for logger in list(logging.root.manager.loggerDict.values()):
+        if isinstance(logger, logging.Logger):
+            loggers.append(logger)
+    seen = set()
+    for logger in loggers:
+        if id(logger) in seen:
+            continue
+        seen.add(id(logger))
+        if not any(isinstance(f, SecretRedactionFilter) for f in logger.filters):
+            logger.addFilter(SecretRedactionFilter())
+        for handler in logger.handlers:
+            if not any(isinstance(f, SecretRedactionFilter) for f in handler.filters):
+                handler.addFilter(SecretRedactionFilter())

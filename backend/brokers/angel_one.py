@@ -301,7 +301,7 @@ class AngelOneAdapter(BrokerAdapter):
                 continue
             token, trading_symbol = self.resolve_symbol(sym)
             data = self._call("POST", _BASE_PATH + "/order/v1/getLtpData", {
-                "exchange": "NSE", "trading_symbol": trading_symbol, "symboltoken": token,
+                "exchange": "NSE", "tradingsymbol": trading_symbol, "symboltoken": token,
             })
             if not isinstance(data, dict):
                 continue

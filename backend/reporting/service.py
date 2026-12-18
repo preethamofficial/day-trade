@@ -147,7 +147,11 @@ def generate_daily_report(db: Session, user: User, settings: Settings,
         "market": "india",
         "mode": "PAPER",
         "broker": pref.selected_broker or state["config"]["market"],
-        "data_source": "paper simulator with broker market data",
+        "data_source": (
+            "paper simulator with simulated market data"
+            if risk.preference_config(pref).get("simulation_mode")
+            else "paper simulator with broker market data"
+        ),
         "generated_at": iso_utc(to_naive_utc(settings.now())),
         "starting_equity_basis": basis,
         "starting_equity_inr": round(starting_equity, 2),

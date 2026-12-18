@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import (
-    JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint,
+    JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -165,6 +165,13 @@ class OrderProposal(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    # Database-level guard: only one active order per user and symbol, even when
+    # more than one server process runs the automation loop at the same time.
+    __table_args__ = (
+        Index("uq_active_order_per_user_symbol", "user_id", "symbol", unique=True,
+              sqlite_where=text("status IN ('pending', 'submitted', 'partial')"),
+              postgresql_where=text("status IN ('pending', 'submitted', 'partial')")),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     proposal_id: Mapped[Optional[int]] = mapped_column(
@@ -298,6 +305,27 @@ class AuditLog(Base):
     ip_address: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
 
+class ExecutionLock(Base):
+    __tablename__ = "execution_locks"
+    name: Mapped[str] = mapped_column(String(96), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(64), nullable=False)
+    acquired_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+
+
+class RateLimitBucket(Base):
+    __tablename__ = "rate_limit_buckets"
+    __table_args__ = (
+        UniqueConstraint("bucket_key", "identity", "window_start", name="uq_rate_limit_bucket"),
+        Index("ix_rate_limit_window", "window_start"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    bucket_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    identity: Mapped[str] = mapped_column(String(128), nullable=False)
+    window_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
 class ActivityEvent(Base):
     __tablename__ = "activity_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -313,4 +341,5 @@ __all__ = [
     "User", "UserSession", "BrokerConnection", "TradingPreference", "PaperAccount",
     "ConfigAudit", "TradingSession", "AiAnalysis", "OrderProposal", "Order", "Execution",
     "Position", "PortfolioSnapshot", "RiskEvent", "DailyReport", "AuditLog", "ActivityEvent",
+    "ExecutionLock", "RateLimitBucket",
 ]
